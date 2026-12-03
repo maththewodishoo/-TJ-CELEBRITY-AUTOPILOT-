@@ -11,7 +11,16 @@ Love [Postiz](https://github.com/gitroomhq/postiz-app) but don't want to run and
 takes the same idea and rebuilds it for Cloudflare's serverless platform, so you can deploy your own instance in one
 click. It is an independent project, not affiliated with or endorsed by Postiz.
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/maththewodishoo/-TJ-CELEBRITY-AUTOPILOT-)
+## Deploy free (no R2, no card)
+
+<a href="https://deploy.workers.cloudflare.com/?url=https://github.com/maththewodishoo/-TJ-CELEBRITY-AUTOPILOT-"><img src="https://deploy.workers.cloudflare.com/button" alt="Deploy to Cloudflare"></a>
+
+**[Deploy on the Cloudflare Free plan →](https://deploy.workers.cloudflare.com/?url=https://github.com/maththewodishoo/-TJ-CELEBRITY-AUTOPILOT-)**
+
+No R2 bucket and no Cloudflare Images are bound, so this never asks for a card, subscription or trial. Cloudflare copies
+`main` into your own GitHub account, creates the Worker, the D1 database and the Workflow, then builds and deploys it.
+Uploads stay off and media is linked by public HTTPS URL (see [Zero-cost mode](docs/AUTOPILOT.md#zero-cost-mode-no-r2)).
+Step-by-step notes: [docs/AUTOPILOT.md → Deploy](docs/AUTOPILOT.md#deploy).
 
 **Live demo: [postflare.ferdi.app/demo](https://postflare.ferdi.app/demo)** (official demo instance; a sandboxed
 workspace with sample data that never publishes anything, reset daily).

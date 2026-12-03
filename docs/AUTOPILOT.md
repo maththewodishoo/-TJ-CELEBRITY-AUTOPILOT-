@@ -94,6 +94,8 @@ the Cloudflare login, an optional Buffer API key and an optional AI provider key
 
 1. Open this link in Safari on the phone (Cloudflare account, free):
    <https://deploy.workers.cloudflare.com/?url=https://github.com/maththewodishoo/-TJ-CELEBRITY-AUTOPILOT->
+   The button copies the repository's default branch, `main` (the zero-cost commit `c596804` or newer), so there is no
+   branch or commit to pick. The same button is at the top of [README.md](../README.md#deploy-free-no-r2-no-card).
 2. Authorise GitHub + Cloudflare when asked. Cloudflare copies the repository to your GitHub, creates the Worker, the
    D1 database and the Workflow, then builds and deploys it. No R2 bucket, Images product or payment method is needed.
 3. Wait for **Success**, then tap the `https://postflare.<your-subdomain>.workers.dev` URL it shows.

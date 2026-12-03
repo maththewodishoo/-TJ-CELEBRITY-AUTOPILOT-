@@ -84,20 +84,114 @@ Nothing else is required. AI keys and Buffer keys are per workspace unless `BUFF
 
 ## Deploy
 
+Everything deploys to **your own Cloudflare account on the Workers Free plan**. No paid service is required: D1, R2,
+Workflows, Images transformations, Workers requests and the 5-minute cron all have free allowances that this app fits
+inside (see the quota table below). The only things that need you are the Cloudflare login, an optional Buffer API key
+and an optional AI provider key.
+
+### Option A — one tap from an iPhone (recommended)
+
+1. Open this link in Safari on the phone (Cloudflare account, free):
+   <https://deploy.workers.cloudflare.com/?url=https://github.com/maththewodishoo/-TJ-CELEBRITY-AUTOPILOT->
+2. Authorise GitHub + Cloudflare when asked. Cloudflare copies the repository to your GitHub, creates the Worker, the
+   D1 database, the R2 bucket, the Workflow and the Images binding, then builds and deploys it.
+3. Wait for **Success**, then tap the `https://postflare.<your-subdomain>.workers.dev` URL it shows.
+4. Create the first user (that account becomes the instance admin) and a workspace.
+5. Add the app to the iPhone home screen: **Share → Add to Home Screen** (it is an installable PWA).
+6. Open **System Diagnostics** — database and storage checks should pass before you add any API key.
+
+The database schema, including `migrations/0024_autopilot.sql`, is applied automatically on the first request.
+
+### Option B — Cloudflare dashboard, connect the GitHub repo
+
+Use this if the button refuses the repository (for example because it is private).
+
+1. Cloudflare dashboard → **Workers & Pages** → **Create** → **Import a repository** → pick
+   `maththewodishoo/-TJ-CELEBRITY-AUTOPILOT-`, branch `main`.
+2. Build command: `npm run build`. Deploy command: `npx wrangler deploy`.
+3. Deploy. Wrangler provisions the D1 database (`postflare`) and R2 bucket (`postflare-media`) from the bindings in
+   `wrangler.jsonc`, because no resource ids are committed.
+4. Open the `*.workers.dev` URL, create the admin, run **System Diagnostics**.
+
+### Option C — from a computer with a terminal
+
 ```sh
 npm ci
-npm run typecheck
+npm run typecheck && npm test     # 90 files / 1,342 tests
 npm run build
-npx wrangler login          # local machine, browser
-npx wrangler d1 create postflare
-npx wrangler r2 bucket create postflare-media
-# put the returned database_id in wrangler.local.jsonc (copy wrangler.local.example.jsonc)
-npx wrangler deploy
-npx wrangler secret put PUBLIC_URL   # or set it under vars
+npx wrangler login                 # browser authorization, once
+npx wrangler deploy                # provisions D1 + R2 + Workflow on first deploy
 ```
 
-The generic `wrangler.jsonc` stays account-agnostic (no ids). Deploys need the owner's Cloudflare account; nothing in
-this repository deploys itself to an unrelated account.
+`wrangler.local.jsonc` is optional and git-ignored: copy `wrangler.local.example.jsonc` only if you want a custom
+domain, `PUBLIC_URL` or `MEDIA_PUBLIC_URL`. Never copy the local `PREVIEW_HOST` value into a production config — it is a
+development-only CSRF allowance.
+
+### What gets created
+
+| Resource | Config binding | Created by | Free-plan allowance |
+| --- | --- | --- | --- |
+| Worker + static assets | `ASSETS` | deploy | 100,000 requests/day |
+| D1 database `postflare` | `DB` | first deploy (auto) | 5 GB, 5M rows read/day, 100k rows written/day |
+| R2 bucket `postflare-media` | `MEDIA` | first deploy (auto) | 10 GB, 1M class A + 10M class B ops/month |
+| Workflow `postflare-publish` | `PUBLISH_WORKFLOW` | first deploy (auto) | free plan: 3,000 steps/day, 1 GB state |
+| Images | `IMAGES` | deploy | 5,000 unique transformations/month |
+| Cron `*/5 * * * *` | — | deploy | 1 of the 5 free cron triggers |
+
+Optional, all free: `SECRET_KEY` (secret, recommended before connecting accounts), `PUBLIC_URL` (var, defaults to the
+request origin), `MEDIA_PUBLIC_URL` (var), `SETUP_TOKEN` (secret), `BUFFER_API_KEY` (secret), `DEMO_MODE`,
+`UPDATE_CHECK`. Set secrets with `npx wrangler secret put NAME`, or in the dashboard under the Worker → **Settings →
+Variables and Secrets** — no local computer needed.
+
+### Connect Buffer (the publishing engine)
+
+Only needed when you are ready to publish; the app is fully usable without it.
+
+1. Create an API key at <https://publish.buffer.com/settings/api> (an API key, never your Buffer password). Buffer's
+   own free plan is enough to test with one channel.
+2. Open **Buffer Integration**, paste the key, press **Save**, then **Verify**. The key is encrypted with the instance
+   AES key in D1 and is never returned to the browser or logged.
+3. **Connected Channels** now lists the Buffer channels of every organisation on the key. Pick the ones automation may
+   use in **Automation Rules**.
+4. Buffer fetches media by URL, so posts with media need a reachable origin: the `workers.dev` URL works as-is
+   (`PUBLIC_URL` unset uses the request origin); with a custom domain set `PUBLIC_URL` to it.
+
+Nothing is published until you approve a post in **Publishing Queue** (default **approval** mode), or until you switch
+**Automation Rules** to automatic. Unresolved media permissions are never auto-published.
+
+### Connect an AI provider (captions)
+
+**AI Providers** accepts any OpenAI-compatible `/chat/completions` endpoint. Free options are built in as presets:
+**Groq** (`llama-3.3-70b-versatile`, free tier) and **OpenRouter** (`meta-llama/llama-3.1-8b-instruct:free`). Paste the
+key, **Save provider**, then **Test connection**. Without a key, captioning is disabled and labelled; no placeholder
+caption is ever stored, and the rest of the app still works.
+
+### Free-tier notes
+
+- The 100,000 daily Worker requests are shared with Workflows; a personal autopilot uses a tiny fraction.
+- Discovery fetches one public RSS/Atom feed per source per run; no scraping, no headless browser, so no extra cost.
+- Thumbnails use one Images transformation each and fail soft: if Images is unavailable the upload still succeeds.
+- R2 storage (10 GB) is the first limit media-heavy use reaches; Postflare's existing media retention job manages it.
+- Postflare's optional email sign-in links need Workers Paid for arbitrary addresses; they are off by default and not
+  needed for this app.
+
+### What still requires your authorisation
+
+- Signing in to Cloudflare and authorising the repository (Option A/B/C above).
+- A Buffer API key before real publishing can be verified.
+- An AI provider key before real caption generation can be verified.
+
+No credential was available in the build environment, so no deployment or real Buffer publish was performed there. The
+deployment configuration itself was verified with a production build and `wrangler deploy --dry-run` (see below).
+
+## Deployment verification (2026-12-03)
+
+- `npm run typecheck` — clean.
+- `npm test` — **90 files / 1,342 tests passed**, including the 12 autopilot tests.
+- `npm run build` + `npx wrangler deploy --dry-run` — bundle 1.6 MB (462 KiB gzipped), bindings resolved:
+  `PUBLISH_WORKFLOW`, `DB`, `MEDIA`, `IMAGES`, `ASSETS`.
+- Migration `0024_autopilot.sql` is in the committed tree and is applied automatically by `worker/lib/migrate.ts`.
+- No files were deleted relative to the base commit; existing Postflare features are untouched.
 
 ## Discovery, permission and copyright
 

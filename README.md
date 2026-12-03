@@ -11,7 +11,7 @@ Love [Postiz](https://github.com/gitroomhq/postiz-app) but don't want to run and
 takes the same idea and rebuilds it for Cloudflare's serverless platform, so you can deploy your own instance in one
 click. It is an independent project, not affiliated with or endorsed by Postiz.
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/FerdiKT/postflare)
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/maththewodishoo/-TJ-CELEBRITY-AUTOPILOT-)
 
 **Live demo: [postflare.ferdi.app/demo](https://postflare.ferdi.app/demo)** (official demo instance; a sandboxed
 workspace with sample data that never publishes anything, reset daily).

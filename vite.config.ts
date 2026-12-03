@@ -12,8 +12,12 @@ import { buildDefines } from "./build-info";
 const configPath =
   process.env.WRANGLER_CONFIG || (existsSync(new URL("./wrangler.local.jsonc", import.meta.url)) ? "./wrangler.local.jsonc" : "./wrangler.jsonc");
 
+// Cloud previews: allow exactly the hostname this VM was given (never a blanket wildcard).
+const previewHost = process.env.PREVIEW_HOST;
+
 export default defineConfig({
   plugins: [react(), tailwindcss(), cloudflare({ configPath })],
+  ...(previewHost ? { server: { allowedHosts: [previewHost] } } : {}),
   // __POSTFLARE_VERSION__ / __POSTFLARE_COMMIT__ for the Worker and the app (shared/version.ts).
   define: buildDefines(),
   resolve: {

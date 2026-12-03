@@ -1,0 +1,16 @@
+{
+  "name": "TJ Celebrity Content Autopilot",
+  "short_name": "TJ Autopilot",
+  "description": "Discover. Create. Automate. Publish.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#050a1c",
+  "theme_color": "#050a1c",
+  "icons": [
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/brand/autopilot-icon-180.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "/brand/autopilot-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

@@ -36,6 +36,19 @@ import { VerifySignupPage } from "./pages/VerifySignupPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { InstanceSettingsPage } from "./pages/SettingsPage";
 import { WorkspaceSettingsPage } from "./pages/WorkspaceSettingsPage";
+import { AutopilotOverviewPage } from "./pages/autopilot/OverviewPage";
+import { AgentPage } from "./pages/autopilot/AgentPage";
+import { SourcesPage } from "./pages/autopilot/SourcesPage";
+import { DiscoveryPage } from "./pages/autopilot/DiscoveryPage";
+import { StudioPage } from "./pages/autopilot/StudioPage";
+import { QueuePage } from "./pages/autopilot/QueuePage";
+import { BufferPage } from "./pages/autopilot/BufferPage";
+import { ChannelsPage } from "./pages/autopilot/ChannelsPage";
+import { AutomationPage } from "./pages/autopilot/AutomationPage";
+import { HistoryPage } from "./pages/autopilot/HistoryPage";
+import { AiProvidersPage } from "./pages/autopilot/AiProvidersPage";
+import { DiagnosticsPage } from "./pages/autopilot/DiagnosticsPage";
+import { AutopilotSettingsPage } from "./pages/autopilot/AutopilotSettingsPage";
 
 /** Same-origin path from `?next=` (used to come back to an invitation after signing in). */
 function nextPath(): string {
@@ -174,7 +187,20 @@ function WorkspaceScope() {
           <PostDrawerProvider>
             <Routes>
               <Route element={<Layout onLogout={logout} />}>
-                <Route index element={<Gate>{<DashboardPage />}</Gate>} />
+                <Route index element={<Gate>{<AutopilotOverviewPage />}</Gate>} />
+                <Route path="dashboard" element={<Gate>{<DashboardPage />}</Gate>} />
+                <Route path="agent" element={<Gate permission="posts.write">{<AgentPage />}</Gate>} />
+                <Route path="sources" element={<Gate permission="posts.read">{<SourcesPage />}</Gate>} />
+                <Route path="discovery" element={<Gate permission="posts.read">{<DiscoveryPage />}</Gate>} />
+                <Route path="studio" element={<Gate permission="posts.read">{<StudioPage />}</Gate>} />
+                <Route path="queue" element={<Gate permission="posts.read">{<QueuePage />}</Gate>} />
+                <Route path="buffer" element={<Gate permission="posts.read">{<BufferPage />}</Gate>} />
+                <Route path="channels" element={<Gate permission="posts.read">{<ChannelsPage />}</Gate>} />
+                <Route path="automation" element={<Gate permission="posts.read">{<AutomationPage />}</Gate>} />
+                <Route path="history" element={<Gate permission="posts.read">{<HistoryPage />}</Gate>} />
+                <Route path="ai-providers" element={<Gate permission="posts.read">{<AiProvidersPage />}</Gate>} />
+                <Route path="diagnostics" element={<Gate permission="posts.read">{<DiagnosticsPage />}</Gate>} />
+                <Route path="autopilot-settings" element={<Gate>{<AutopilotSettingsPage />}</Gate>} />
                 <Route path="calendar" element={<Gate permission="posts.read">{<CalendarPage />}</Gate>} />
                 <Route path="posts" element={<Gate permission="posts.read">{<PostsPage />}</Gate>} />
                 <Route path="analytics" element={<Gate permission="posts.read">{<AnalyticsPage />}</Gate>} />

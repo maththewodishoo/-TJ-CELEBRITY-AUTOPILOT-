@@ -34,4 +34,8 @@ interface Env {
   APNS_TOPIC?: string;
   /** Optional App Store URL of the Postflare iOS app: the sign-in page offers "Sign in with the iPhone app" and "Get the app". */
   APP_STORE_URL?: string;
+  /** Optional Buffer API key (secret). When set it is used for every workspace and the UI key field is disabled. */
+  BUFFER_API_KEY?: string;
+  /** Local previews only: the one public hostname a dev proxy serves (CSRF same-origin check). Do not set in production. */
+  PREVIEW_HOST?: string;
 }

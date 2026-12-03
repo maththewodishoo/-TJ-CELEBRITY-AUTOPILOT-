@@ -11,12 +11,14 @@ import { now } from "./lib/util";
 import { CRON_METRICS_LIMITS, CRON_METRICS_LIMITS_CAMPAIGN_TICK, TICK_FETCH_BUDGET, collectMetrics, expireMetricsSchedules } from "./lib/metrics";
 import { campaignSyncCron } from "./lib/revflare";
 import { sweepMedia } from "./lib/media-lifecycle";
+import { runAutopilotAutomation } from "./lib/automation";
 import { pruneDeletionsStatement } from "./lib/meta-deletion";
 import { updateCheckCron } from "./lib/updates";
 import { cronRunStatement, metricsEventsStatement, pruneUsageStatement, type MetricsEvent } from "./lib/usage";
 import { accessRequestPublicRoutes, accessRequestRoutes } from "./routes/accessRequests";
 import { accountGroupRoutes } from "./routes/accountGroups";
 import { accountRoutes } from "./routes/accounts";
+import { autopilotRoutes } from "./routes/autopilot";
 import { adminRoutes } from "./routes/admin";
 import { analyticsRoutes } from "./routes/analytics";
 import { appLoginRoutes } from "./routes/appLogin";
@@ -71,6 +73,7 @@ api.route("/", accountRoutes);
 api.route("/", mediaRoutes);
 api.route("/", postRoutes);
 api.route("/", analyticsRoutes);
+api.route("/", autopilotRoutes);
 api.route("/", playbookRoutes);
 api.route("/", campaignRoutes);
 api.route("/", settingsRoutes);
@@ -167,6 +170,7 @@ export async function frequentJobs(env: Env): Promise<void> {
     refreshExpiringAccounts(env),
     refreshAvatars(env),
     demoCron(env),
+    runAutopilotAutomation(env),
   ]);
   await recordCronRun(env, "frequent", started);
 }

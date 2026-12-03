@@ -5,7 +5,6 @@ import {
   ArrowRight,
   ArrowUpCircle,
   BarChart3,
-  BookOpenText,
   Building2,
   CalendarDays,
   Check,
@@ -27,9 +26,15 @@ import {
   Shield,
   SlidersHorizontal,
   Sparkles,
-  Users,
   UsersRound,
   X,
+  Radar,
+  Wand2,
+  Share2,
+  Workflow,
+  History,
+  Cpu,
+  Activity,
   type LucideIcon,
   LifeBuoy,
 } from "lucide-react";
@@ -58,14 +63,22 @@ interface NavItem {
 }
 
 const NAV: NavItem[] = [
-  { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
-  { to: "/calendar", label: "Calendar", icon: CalendarDays, permission: "posts.read" },
-  { to: "/posts", label: "Posts", icon: ListChecks, permission: "posts.read" },
+  { to: "/", label: "Overview", icon: LayoutDashboard, end: true },
+  { to: "/agent", label: "AI Automation Agent", icon: Sparkles, permission: "posts.write" },
+  { to: "/sources", label: "Celebrity Sources", icon: UsersRound, permission: "posts.read" },
+  { to: "/discovery", label: "Content Discovery", icon: Radar, permission: "posts.read" },
+  { to: "/media", label: "Media Library", icon: Image, permission: "media.read" },
+  { to: "/studio", label: "AI Content Studio", icon: Wand2, permission: "posts.read" },
+  { to: "/queue", label: "Publishing Queue", icon: ListChecks, permission: "posts.read" },
+  { to: "/calendar", label: "Content Calendar", icon: CalendarDays, permission: "posts.read" },
+  { to: "/buffer", label: "Buffer Integration", icon: Plug, permission: "posts.read" },
+  { to: "/channels", label: "Connected Channels", icon: Share2, permission: "posts.read" },
+  { to: "/automation", label: "Automation Rules", icon: Workflow, permission: "posts.read" },
+  { to: "/history", label: "Publishing History", icon: History, permission: "posts.read" },
   { to: "/analytics", label: "Analytics", icon: BarChart3, permission: "posts.read" },
-  { to: "/playbooks", label: "Playbooks", icon: BookOpenText, permission: "posts.read" },
-  { to: "/accounts", label: "Accounts", icon: Users, permission: "accounts.read" },
-  { to: "/media", label: "Media", icon: Image, permission: "media.read" },
-  { to: "/workspace", label: "Workspace settings", icon: Settings },
+  { to: "/ai-providers", label: "AI Providers", icon: Cpu, permission: "posts.read" },
+  { to: "/autopilot-settings", label: "Settings", icon: Settings },
+  { to: "/diagnostics", label: "System Diagnostics", icon: Activity, permission: "posts.read" },
 ];
 
 const ADMIN_NAV: NavItem[] = [
@@ -286,7 +299,7 @@ function Sidebar({ onCompose, onLogout }: { onCompose?: () => void; onLogout: ()
                 item={item}
                 badge={
                   item.to === "/admin/settings" && update?.updateAvailable ? (
-                    <span className="size-2 rounded-full bg-brand-500" title={`Postflare v${update.latest} is available`} />
+                    <span className="size-2 rounded-full bg-brand-500" title={`TJ Autopilot v${update.latest} is available`} />
                   ) : item.to === "/admin/support" && unreadSupport > 0 ? (
                     <span title={`${unreadSupport} unread`} className="min-w-5 rounded-full bg-brand-500 px-1.5 text-center text-[11px] font-semibold leading-5 text-white">
                       {unreadSupport > 99 ? "99+" : unreadSupport}
@@ -315,7 +328,7 @@ function Sidebar({ onCompose, onLogout }: { onCompose?: () => void; onLogout: ()
             </Link>
           ) : (
             <Link to="/admin/settings#about" className="block px-3 text-[11px] text-zinc-400 hover:text-zinc-600 dark:text-zinc-500 dark:hover:text-zinc-300">
-              Postflare v{update.current}
+              TJ Autopilot v{update.current}
             </Link>
           )}
         </div>

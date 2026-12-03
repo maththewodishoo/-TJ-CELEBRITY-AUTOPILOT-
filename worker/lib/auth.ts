@@ -359,7 +359,28 @@ export async function authenticate(c: Ctx): Promise<Response | null> {
 export function isCrossSiteMutation(c: Ctx): boolean {
   if (["GET", "HEAD", "OPTIONS"].includes(c.req.method)) return false;
   const origin = c.req.header("origin");
-  if (origin) return origin !== new URL(c.req.url).origin;
+  if (origin) {
+    if (origin === new URL(c.req.url).origin) return false;
+    // Local/preview proxy: the Worker sees an internal request URL. The operator can allow exactly one public preview
+    // hostname (PREVIEW_HOST); it is never used in production.
+    const previewHost = c.env.PREVIEW_HOST?.trim().toLowerCase();
+    if (previewHost) {
+      try {
+        if (new URL(origin).host.toLowerCase() === previewHost) return false;
+      } catch {
+        return true;
+      }
+    }
+    // Behind a reverse proxy / preview tunnel the Worker's request URL may carry the internal host while the browser
+    // sends the public one. The Host header is the URL the browser actually targeted, so an Origin that matches it is
+    // same-origin; a cross-site page cannot make the browser send someone else's Host.
+    const host = c.req.header("x-forwarded-host") ?? c.req.header("host");
+    try {
+      return !host || new URL(origin).host !== host;
+    } catch {
+      return true;
+    }
+  }
   return c.req.header("sec-fetch-site") === "cross-site";
 }
 

@@ -151,11 +151,13 @@ export async function deleteWorkspace(env: Env, workspaceId: string): Promise<vo
   const keys = mediaKeys(media.filter((m) => m.status === "ready" || !m.upload_id));
   // Avatar copies of the accounts (lib/avatars.ts).
   await deleteAvatars(env, ((removed[statements.indexOf(deleteAccounts)]?.results ?? []) as Array<{ id: string }>).map((r) => r.id));
-  for (let i = 0; i < keys.length; i += 1000) await env.MEDIA.delete(keys.slice(i, i + 1000));
-  await Promise.allSettled(
-    media
-      .filter((m) => m.status === "uploading" && m.upload_id)
-      .slice(0, 10)
-      .map((m) => env.MEDIA.resumeMultipartUpload(m.r2_key, m.upload_id!).abort()),
-  );
+  if (env.MEDIA) {
+    for (let i = 0; i < keys.length; i += 1000) await env.MEDIA.delete(keys.slice(i, i + 1000));
+    await Promise.allSettled(
+      media
+        .filter((m) => m.status === "uploading" && m.upload_id)
+        .slice(0, 10)
+        .map((m) => env.MEDIA!.resumeMultipartUpload(m.r2_key, m.upload_id!).abort()),
+    );
+  }
 }

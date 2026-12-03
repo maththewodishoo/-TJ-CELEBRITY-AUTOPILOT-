@@ -73,7 +73,7 @@ const keepRule = () =>
  * published, and the last one went out before the cut-off.
  */
 export const publishedRule = () =>
-  `m.status = 'ready' AND ${NOT_DEMO} AND NOT ${usedBy(keepRule())} AND ${usedBy("p.status = 'published'")}
+  `m.status = 'ready' AND m.source_url IS NULL AND ${NOT_DEMO} AND NOT ${usedBy(keepRule())} AND ${usedBy("p.status = 'published'")}
    AND NOT ${usedBy("p.status = 'published' AND COALESCE(p.published_at, p.updated_at) >= ?")}`;
 
 export interface GcResult {
@@ -119,6 +119,7 @@ export async function sweepMedia(env: Env, opts: { batch?: number } = {}): Promi
     .bind(t - STALE_UPLOAD_MS, STALE_UPLOADS_PER_RUN)
     .all<{ r2_key: string; upload_id: string | null }>();
   for (const row of stale) {
+    if (!env.MEDIA) break; // Zero-cost mode: no bucket, so nothing was uploaded.
     if (row.upload_id) await env.MEDIA.resumeMultipartUpload(row.r2_key, row.upload_id).abort().catch(() => {});
     else await env.MEDIA.delete(row.r2_key).catch(() => {});
   }
@@ -130,7 +131,7 @@ export async function sweepMedia(env: Env, opts: { batch?: number } = {}): Promi
   // (a) Expired media nobody needs.
   stats.expired = await deleteWhere(
     env,
-    `m.status = 'ready' AND m.created_at < ? AND ${NOT_DEMO} AND NOT ${usedBy(keepRule())}`,
+    `m.status = 'ready' AND m.source_url IS NULL AND m.created_at < ? AND ${NOT_DEMO} AND NOT ${usedBy(keepRule())}`,
     [t - retention * DAY],
     batch,
     "retention",
@@ -160,10 +161,11 @@ async function deleteWhere(env: Env, where: string, binds: unknown[], limit: num
     db.prepare(`DELETE FROM media WHERE id IN (${ids}) RETURNING id, r2_key, has_thumb`).bind(...binds, limit),
   ]);
   const results = deleted.results;
-  if (results.length) {
-    // One R2 call for up to 1000 keys (file + thumbnail of SWEEP_BATCH rows). If it fails the rows are gone
-    // and the objects stay (storage, not a broken post).
-    await env.MEDIA.delete(mediaKeys(results)).catch((err) => console.error("media sweep: R2 delete failed", err));
+  // Linked media rows have no key; without a bucket there is nothing to delete. One R2 call for up to 1000 keys
+  // (file + thumbnail of SWEEP_BATCH rows). If it fails the rows are gone and the objects stay (storage, not a broken post).
+  const keys = mediaKeys(results);
+  if (env.MEDIA && keys.length) {
+    await env.MEDIA.delete(keys).catch((err) => console.error("media sweep: R2 delete failed", err));
   }
   return results.length;
 }

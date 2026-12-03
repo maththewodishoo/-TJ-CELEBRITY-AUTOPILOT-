@@ -45,6 +45,17 @@ export function StorageUsage({
 }) {
   const workspace = show !== "instance";
   const instance = show !== "workspace" && usage.instance;
+  if (usage.storage === "external") {
+    return (
+      <div className={cn("flex items-start gap-1.5 text-xs text-zinc-500 dark:text-zinc-400", className)}>
+        <HardDrive className="mt-px size-3.5 shrink-0" />
+        <span>
+          Zero-cost mode: no R2 bucket, so nothing is stored here. {usage.workspace.count} linked{" "}
+          {usage.workspace.count === 1 ? "file" : "files"} in this library.
+        </span>
+      </div>
+    );
+  }
   return (
     <div className={cn("space-y-3", className)}>
       <div className="flex flex-col gap-3 sm:flex-row sm:gap-6">

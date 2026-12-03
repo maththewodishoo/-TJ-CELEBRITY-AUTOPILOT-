@@ -554,7 +554,14 @@ autopilotRoutes.get("/diagnostics", read, async (c) => {
   } catch (err) {
     checks.push({ id: "d1", label: "Cloudflare D1 database", ok: false, detail: safeError(err) });
   }
-  checks.push({ id: "r2", label: "R2 media storage", ok: !!c.env.MEDIA, detail: c.env.MEDIA ? "MEDIA binding is configured." : "MEDIA binding is missing." });
+  checks.push({
+    id: "storage",
+    label: "Media storage",
+    ok: true,
+    detail: c.env.MEDIA
+      ? "R2 bucket configured: uploads, URL imports and thumbnails are available."
+      : "Zero-cost mode (no R2 bucket): uploads are disabled. Media is linked from public HTTPS URLs and published from there.",
+  });
   const ai = await getAiConfig(c.env, workspaceId);
   checks.push({ id: "ai", label: "AI content provider", ok: !!ai, detail: ai ? `${ai.provider} · ${ai.model}` : "Not configured. Captions stay disabled until a key is added." });
   const buffer = await readBufferKey(c.env, workspaceId);
@@ -577,12 +584,14 @@ autopilotRoutes.get("/diagnostics", read, async (c) => {
   checks.push({
     id: "media",
     label: "Buffer media delivery",
-    ok: !!(c.env.MEDIA_PUBLIC_URL || c.env.PUBLIC_URL),
-    detail: c.env.MEDIA_PUBLIC_URL
-      ? "MEDIA_PUBLIC_URL is set: Buffer can fetch media directly from R2."
-      : c.env.PUBLIC_URL
-        ? "PUBLIC_URL is set: signed media links will be used."
-        : "Set PUBLIC_URL (or MEDIA_PUBLIC_URL) so Buffer can fetch media URLs.",
+    ok: !!(c.env.MEDIA_PUBLIC_URL || c.env.PUBLIC_URL || !c.env.MEDIA),
+    detail: !c.env.MEDIA
+      ? "Linked media is served from its own public URL, so Buffer fetches it without going through this Worker."
+      : c.env.MEDIA_PUBLIC_URL
+        ? "MEDIA_PUBLIC_URL is set: Buffer can fetch media directly from R2."
+        : c.env.PUBLIC_URL
+          ? "PUBLIC_URL is set: signed media links will be used."
+          : "Set PUBLIC_URL (or MEDIA_PUBLIC_URL) so Buffer can fetch media URLs.",
   });
   return c.json({ checks } satisfies DiagnosticsDTO);
 });

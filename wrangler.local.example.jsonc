@@ -54,12 +54,14 @@
   "d1_databases": [
     { "binding": "DB", "database_name": "postflare", "migrations_dir": "migrations" }
   ],
-  "r2_buckets": [
-    { "binding": "MEDIA", "bucket_name": "postflare-media" }
-  ],
+  // Zero-cost default: no R2 bucket and no Images binding, so no paid subscription is needed and the media library
+  // links public HTTPS URLs. Uncomment both (paid products) to allow uploads; the app detects MEDIA and switches back.
+  // "r2_buckets": [
+  //   { "binding": "MEDIA", "bucket_name": "postflare-media" }
+  // ],
+  // "images": { "binding": "IMAGES" },
   "workflows": [
     { "name": "postflare-publish", "binding": "PUBLISH_WORKFLOW", "class_name": "PublishWorkflow" }
   ],
-  "images": { "binding": "IMAGES" },
   "triggers": { "crons": ["*/5 * * * *"] }
 }

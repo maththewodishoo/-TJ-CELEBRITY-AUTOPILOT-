@@ -330,6 +330,8 @@ export const api = {
     setAlt: (id: string, alt: string | null) => request<MediaDTO>("PATCH", `/media/${id}`, { alt }),
     remove: (id: string) => request<{ ok: true }>("DELETE", `/media/${id}`),
     fromUrl: (url: string) => request<MediaDTO>("POST", "/media/from-url", { url }),
+    /** Link a public HTTPS file without downloading it (the only media mode on a zero-cost deployment). */
+    link: (url: string) => request<MediaDTO>("POST", "/media/link", { url }),
   },
   posts: {
     list: (q: PostQuery = {}) => get<PostDTO[]>(`/posts${qs(q)}`),

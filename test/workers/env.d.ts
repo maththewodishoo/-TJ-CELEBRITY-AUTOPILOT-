@@ -2,6 +2,8 @@
 // Worker code types its bindings with the global `Env`, which does not see these.
 declare namespace Cloudflare {
   interface Env {
+    /** R2 bucket of test/workers/wrangler.test.jsonc (the zero-cost production config binds none). */
+    MEDIA: R2Bucket;
     /** Second D1 used to test migrating a legacy (single password) install. */
     LEGACY_DB: D1Database;
     /** Own instance for the live demo tests (they need DEMO_MODE and their own first user). */

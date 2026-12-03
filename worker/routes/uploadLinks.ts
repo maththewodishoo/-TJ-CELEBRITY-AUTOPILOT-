@@ -1,7 +1,7 @@
 import { Hono, type Context } from "hono";
 import { BILLING_COLUMNS, assertNotLocked, enforceWorkspace, snapshotFromRow, type BillingColumnsRow, type BillingSnapshot } from "../billing/entitlements";
 import { forbidInDemoWorkspace, requirePermission, wsId, type AppEnv } from "../lib/auth";
-import { mediaDto, safeFilename, type MediaRow } from "../lib/media";
+import { NO_MEDIA_STORAGE_MESSAGE, mediaDto, safeFilename, type MediaRow } from "../lib/media";
 import { baseUrl } from "../lib/settings";
 import { newId, now, parseJson, randomToken, sha256Hex } from "../lib/util";
 import { PART_SIZE, SINGLE_UPLOAD_MAX, checkMeta, completeMultipart, dto, insertMedia, multipart, num, safeDecode, type Meta } from "./media";
@@ -45,6 +45,7 @@ async function linkMedia(env: Env, base: string, row: LinkRow) {
 export const uploadLinkRoutes = new Hono<AppEnv>();
 
 uploadLinkRoutes.post("/upload-links", requirePermission("media.write"), forbidInDemoWorkspace("Uploading media"), async (c) => {
+  if (!c.env.MEDIA) return c.json({ error: NO_MEDIA_STORAGE_MESSAGE, code: "no_media_storage" }, 503);
   const body = await c.req.json<{ expiresMinutes?: number; note?: string }>().catch(() => ({}) as { expiresMinutes?: number; note?: string });
   const ttl = Math.min(Math.max(Number(body.expiresMinutes) || DEFAULT_TTL_MIN, 5), MAX_TTL_MIN);
   await assertNotLocked(c);
@@ -118,6 +119,7 @@ uploadLinkPublic.get("/:token", async (c) => {
 uploadLinkPublic.on(["PUT", "POST"], "/:token/file", async (c) => {
   const link = await findLink(c);
   if (!link) return gone(c);
+  if (!c.env.MEDIA) return c.json({ error: NO_MEDIA_STORAGE_MESSAGE, code: "no_media_storage" }, 503);
   if (full(link)) return tooMany(c);
   const meta: Meta = {
     filename: safeDecode(c.req.header("x-filename") ?? c.req.query("filename") ?? ""),
@@ -143,6 +145,7 @@ uploadLinkPublic.on(["PUT", "POST"], "/:token/file", async (c) => {
 uploadLinkPublic.post("/:token/multipart", async (c) => {
   const link = await findLink(c);
   if (!link) return gone(c);
+  if (!c.env.MEDIA) return c.json({ error: NO_MEDIA_STORAGE_MESSAGE, code: "no_media_storage" }, 503);
   if (full(link)) return tooMany(c);
   const meta = await c.req.json<Meta>();
   const err = checkMeta(meta);

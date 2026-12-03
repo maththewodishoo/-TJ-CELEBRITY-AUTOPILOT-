@@ -40,6 +40,8 @@ const base = { ...env, DB: env.MEDIA_CDN_DB, DEMO_MODE: "false", PUBLIC_URL: ORI
 const E_CDN = { ...base, MEDIA_PUBLIC_URL: `${CDN}/` } as unknown as Env;
 const E_PLAIN = { ...base, MEDIA_PUBLIC_URL: undefined } as unknown as Env;
 const E_NO_IMAGES = { ...base, MEDIA_PUBLIC_URL: CDN, IMAGES: undefined } as unknown as Env;
+/** Zero-cost deployment: no R2 bucket bound, so the library links public URLs and uploads answer 503. */
+const E_NO_R2 = { ...base, MEDIA: undefined, MEDIA_PUBLIC_URL: undefined, IMAGES: undefined } as unknown as Env;
 
 let key = "";
 
@@ -80,6 +82,44 @@ beforeAll(async () => {
 afterEach(() => {
   images.state.fail = false;
   vi.restoreAllMocks();
+});
+
+describe("zero-cost mode (no R2 bucket)", () => {
+  it("refuses uploads with an explanation instead of pretending they worked", async () => {
+    const up = await upload(E_NO_R2, "photo.png", "image/png");
+    expect(up.status).toBe(503);
+    expect(up.json).toMatchObject({ code: "no_media_storage" });
+    expect(up.json.error).toMatch(/no R2 bucket|R2\) is not configured/i);
+    expect(await call(E_NO_R2, "/api/media/multipart", { body: { filename: "a.png", mime: "image/png", size: 10 } })).toMatchObject({ status: 503 });
+    expect((await call(E_NO_R2, "/api/media/from-url", { body: { url: "https://img.example/pic.webp" } })).status).toBe(503);
+    expect((await call(E_NO_R2, "/api/upload-links", { body: {} })).status).toBe(503);
+  });
+
+  it("links a public HTTPS file, shows it in the library and hands the external URL to providers", async () => {
+    const linked = await call(E_NO_R2, "/api/media/link", { body: { url: "https://img.example/celebrity.webp", alt: "Red carpet" } });
+    expect(linked.status, linked.text).toBe(201);
+    expect(linked.json).toMatchObject({ external: true, url: "https://img.example/celebrity.webp", thumbUrl: null, kind: "image", alt: "Red carpet" });
+    expect((await row(linked.json.id))!.r2_key).toBe("");
+    expect((await row(linked.json.id))!.source_url).toBe("https://img.example/celebrity.webp");
+
+    const listed = (await call(E_NO_R2, "/api/media")).json.find((m: any) => m.id === linked.json.id);
+    expect(listed).toMatchObject({ url: "https://img.example/celebrity.webp", external: true });
+    const [item] = await loadMediaItems(E_NO_R2, ORIGIN, [linked.json.id]);
+    expect(item.url).toBe("https://img.example/celebrity.webp");
+    expect((await call(E_NO_R2, "/api/media/usage")).json.storage).toBe("external");
+
+    // The retention sweep leaves linked media alone (there is nothing to delete).
+    await env.MEDIA_CDN_DB.prepare("UPDATE media SET created_at = ? WHERE id = ?").bind(Date.now() - 400 * 24 * 3600_000, linked.json.id).run();
+    await sweepMedia(E_NO_R2);
+    expect(await row(linked.json.id)).toBeTruthy();
+  });
+
+  it("rejects non-HTTPS, private-host and non-media links", async () => {
+    const post = (url: string) => call(E_NO_R2, "/api/media/link", { body: { url } });
+    expect((await post("http://img.example/pic.jpg")).status).toBe(400);
+    expect((await post("https://127.0.0.1/pic.jpg")).status).toBe(400);
+    expect((await post("https://img.example/malware.exe")).status).toBe(400);
+  });
 });
 
 describe("MEDIA_PUBLIC_URL", () => {

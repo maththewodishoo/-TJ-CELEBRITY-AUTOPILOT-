@@ -265,6 +265,11 @@ export interface MediaDTO {
   url: string;
   /** Small WebP thumbnail (images, max 480 px) or null: show `url` instead. */
   thumbUrl: string | null;
+  /**
+   * true when this row links a public external file instead of an uploaded one (zero-cost deployments without R2):
+   * `url` is the file's own address, `size` is unknown (0) and no thumbnail is made.
+   */
+  external?: boolean;
   createdAt: number;
 }
 
@@ -310,7 +315,9 @@ export interface MediaUsageDTO {
   workspace: { bytes: number; count: number };
   /** Whole instance, all workspaces: instance admins only. */
   instance: { bytes: number; count: number } | null;
-  /** R2 Free plan storage (10 GB), for reference. */
+  /** `r2`: an R2 bucket is bound and uploads work. `external`: zero-cost mode, links only. */
+  storage: "r2" | "external";
+  /** R2 Free plan storage (10 GB), for reference (0 when no bucket is bound). */
   freeTierBytes: number;
   /** Instance setting: media older than this is removed when no longer needed; 0 = keep forever. */
   retentionDays: number;

@@ -4,7 +4,7 @@ import { enforce } from "../billing/entitlements";
 import { forbidInDemoWorkspace, isInstanceAdmin, requirePermission, wsId, type AppEnv } from "../lib/auth";
 import { avatarKey, avatarSignedValue, isAvatarName } from "../lib/avatars";
 import { verifySignature } from "../lib/crypto";
-import { makeThumbnail, mediaDto, mediaKeys, safeFilename, thumbKey, type MediaRow } from "../lib/media";
+import { NO_MEDIA_STORAGE_MESSAGE, hasMediaStorage, insertLinkedMedia, makeThumbnail, mediaDto, mediaKeys, safeFilename, thumbKey, type MediaRow } from "../lib/media";
 import { gcPublishedMedia, mediaUsage, postsBlockingMediaDelete, tombstoneStatement } from "../lib/media-lifecycle";
 import { baseUrl, mediaPublishedRetentionDays, mediaRetentionDays } from "../lib/settings";
 import { mediaEventStatement, utcDay } from "../lib/usage";
@@ -80,6 +80,7 @@ export async function insertMedia(
  * size from R2) and record its usage event (one batch). False when there is no such unfinished upload.
  */
 export async function completeMultipart(env: Env, workspaceId: string, id: string, parts: R2UploadedPart[]): Promise<boolean> {
+  if (!env.MEDIA) return false;
   const db = env.DB;
   const row = await db
     .prepare("SELECT r2_key, upload_id, mime, width, height FROM media WHERE id = ? AND workspace_id = ? AND status = 'uploading'")
@@ -111,6 +112,9 @@ export async function dto(c: { env: Env; req: { url: string } }, workspaceId: st
 
 const owner = (c: { var: AppEnv["Variables"] }): MediaOwner => ({ workspaceId: c.var.workspace!.id, userId: c.var.user.id });
 
+/** Zero-cost deployments have no R2 bucket: uploads are refused with an explanation, never faked. */
+const storageMissing = (c: { json: (v: unknown, s: number) => Response }) => c.json({ error: NO_MEDIA_STORAGE_MESSAGE, code: "no_media_storage" }, 503);
+
 mediaRoutes.get("/media", requirePermission("media.read"), async (c) => {
   const limit = Math.min(Number(c.req.query("limit")) || 60, 200);
   const before = Number(c.req.query("before")) || Number.MAX_SAFE_INTEGER;
@@ -132,7 +136,14 @@ mediaRoutes.get("/media/usage", requirePermission("media.read"), async (c) => {
     mediaRetentionDays(c.env.DB),
     mediaPublishedRetentionDays(c.env.DB),
   ]);
-  const body: MediaUsageDTO = { workspace, instance, freeTierBytes: 10 * 1024 ** 3, retentionDays, publishedRetentionDays };
+  const body: MediaUsageDTO = {
+    workspace,
+    instance,
+    storage: hasMediaStorage(c.env) ? "r2" : "external",
+    freeTierBytes: 10 * 1024 ** 3,
+    retentionDays,
+    publishedRetentionDays,
+  };
   return c.json(body);
 });
 
@@ -207,6 +218,7 @@ mediaRoutes.get("/media/status", requirePermission("media.read"), async (c) => {
 
 /** Single request upload. Raw body; metadata in headers. */
 mediaRoutes.post("/media", requirePermission("media.write"), noDemo, async (c) => {
+  if (!c.env.MEDIA) return storageMissing(c);
   const meta: Meta = {
     filename: safeDecode(c.req.header("x-filename") ?? ""),
     mime: (c.req.header("content-type") ?? "").split(";")[0],
@@ -227,7 +239,29 @@ mediaRoutes.post("/media", requirePermission("media.write"), noDemo, async (c) =
 });
 
 /** Import a file from a URL (handy for the API / MCP). */
+/** Link a public HTTPS file without downloading it (works with or without R2; the only media mode without R2). */
+mediaRoutes.post("/media/link", requirePermission("media.write"), noDemo, async (c) => {
+  const body = await c.req.json<{ url?: unknown; filename?: unknown; alt?: unknown }>().catch(() => ({}) as Record<string, unknown>);
+  const url = typeof body.url === "string" ? body.url.trim() : "";
+  if (!url) return c.json({ error: "A media URL is required" }, 400);
+  await enforce(c, {});
+  try {
+    const { id } = await insertLinkedMedia(c.env, {
+      workspaceId: wsId(c),
+      userId: c.var.user.id,
+      url,
+      filename: typeof body.filename === "string" ? body.filename : null,
+      alt: typeof body.alt === "string" ? body.alt : null,
+    });
+    const item = await dto(c, wsId(c), id);
+    return c.json(item, 201);
+  } catch (err) {
+    return c.json({ error: err instanceof Error ? err.message : "Could not link this media URL" }, 400);
+  }
+});
+
 mediaRoutes.post("/media/from-url", requirePermission("media.write"), noDemo, async (c) => {
+  if (!c.env.MEDIA) return storageMissing(c);
   const { url, filename, alt } = await c.req.json<{ url: string; filename?: string; alt?: string }>();
   let parsed: URL;
   try {
@@ -271,6 +305,7 @@ mediaRoutes.post("/media/from-url", requirePermission("media.write"), noDemo, as
 });
 
 mediaRoutes.post("/media/multipart", requirePermission("media.write"), noDemo, async (c) => {
+  if (!c.env.MEDIA) return storageMissing(c);
   const meta = await c.req.json<Meta>();
   const err = checkMeta(meta);
   if (err) return c.json({ error: err }, 400);
@@ -283,6 +318,7 @@ mediaRoutes.post("/media/multipart", requirePermission("media.write"), noDemo, a
 });
 
 export async function multipart(env: Env, workspaceId: string, id: string) {
+  if (!env.MEDIA) return null;
   const row = await env.DB.prepare("SELECT r2_key, upload_id FROM media WHERE id = ? AND workspace_id = ? AND status = 'uploading'")
     .bind(id, workspaceId)
     .first<{ r2_key: string; upload_id: string }>();
@@ -312,9 +348,9 @@ mediaRoutes.patch("/media/:id", requirePermission("media.write"), noDemo, async 
 });
 
 mediaRoutes.delete("/media/:id", requirePermission("media.write"), noDemo, async (c) => {
-  const row = await c.env.DB.prepare("SELECT id, r2_key, upload_id, status, size, mime, has_thumb FROM media WHERE id = ? AND workspace_id = ?")
+  const row = await c.env.DB.prepare("SELECT id, r2_key, source_url, upload_id, status, size, mime, has_thumb FROM media WHERE id = ? AND workspace_id = ?")
     .bind(c.req.param("id"), wsId(c))
-    .first<{ id: string; r2_key: string; upload_id: string | null; status: string; size: number; mime: string; has_thumb: number }>();
+    .first<{ id: string; r2_key: string; source_url: string | null; upload_id: string | null; status: string; size: number; mime: string; has_thumb: number }>();
   if (!row) return c.json({ error: "Not found" }, 404);
   // Deleting it would make these posts fail when they publish.
   const postIds = await postsBlockingMediaDelete(c.env.DB, wsId(c), c.req.param("id"));
@@ -324,7 +360,9 @@ mediaRoutes.delete("/media/:id", requirePermission("media.write"), noDemo, async
       409,
     );
   }
-  if (row.status === "uploading" && row.upload_id) {
+  if (!c.env.MEDIA || !row.r2_key) {
+    // Linked media (zero-cost mode): only the library row goes; the file stays on the site that hosts it.
+  } else if (row.status === "uploading" && row.upload_id) {
     await c.env.MEDIA.resumeMultipartUpload(row.r2_key, row.upload_id).abort().catch(() => {});
   } else {
     // With MEDIA_PUBLIC_URL, edge and browser caches may still serve the deleted file for up to their TTL (README).
@@ -395,6 +433,7 @@ export const publicMedia = new Hono<AppEnv>();
  * Before the media route, which would take "avatars" for a media id. No D1 read.
  */
 publicMedia.on(["GET", "HEAD"], "/avatars/:sig/:name", async (c) => {
+  if (!c.env.MEDIA) return c.text("Not found", 404);
   const name = c.req.param("name");
   if (!isAvatarName(name) || !(await verifySignature(c.env, avatarSignedValue(name), c.req.param("sig")))) return c.text("Not found", 404);
   const head = c.req.method === "HEAD";
@@ -415,6 +454,7 @@ publicMedia.on(["GET", "HEAD"], "/avatars/:sig/:name", async (c) => {
 
 /** Image thumbnail: /m/:id/:signature/thumb/480.webp (same signature). No D1 read: thumbnails exist only for finished uploads and are deleted with them. */
 publicMedia.on(["GET", "HEAD"], "/:id/:sig/thumb/:name", async (c) => {
+  if (!c.env.MEDIA) return c.text("Not found", 404);
   const id = c.req.param("id");
   if (!(await verifySignature(c.env, `media:${id}`, c.req.param("sig")))) return c.text("Not found", 404);
   const head = c.req.method === "HEAD";
@@ -430,10 +470,13 @@ publicMedia.on(["GET", "HEAD"], "/:id/:sig/thumb/:name", async (c) => {
 publicMedia.on(["GET", "HEAD"], "/:id/:sig/:name?", async (c) => {
   const id = c.req.param("id");
   if (!(await verifySignature(c.env, `media:${id}`, c.req.param("sig")))) return c.text("Not found", 404);
-  const row = await c.env.DB.prepare("SELECT r2_key, mime FROM media WHERE id = ? AND status = 'ready'")
+  const row = await c.env.DB.prepare("SELECT r2_key, mime, source_url FROM media WHERE id = ? AND status = 'ready'")
     .bind(id)
-    .first<{ r2_key: string; mime: string }>();
+    .first<{ r2_key: string; mime: string; source_url: string | null }>();
   if (!row) return c.text("Not found", 404);
+  // Linked media: send the client to the file's own public URL.
+  if (row.source_url) return c.redirect(row.source_url, 302);
+  if (!c.env.MEDIA) return c.text("Not found", 404);
 
   const headers = new Headers({
     "content-type": row.mime,

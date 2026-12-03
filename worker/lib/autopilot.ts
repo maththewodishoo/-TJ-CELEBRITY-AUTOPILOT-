@@ -9,7 +9,7 @@ import type {
   MediaPermission,
 } from "../../shared/autopilot";
 import { decryptJson, encryptJson } from "./crypto";
-import { makeThumbnail, publicMediaUrl, safeFilename } from "./media";
+import { insertLinkedMedia, makeThumbnail, publicMediaUrl, safeFilename } from "./media";
 import { baseUrl } from "./settings";
 import { errorMessage, newId, now, parseJson, sha256Hex } from "./util";
 
@@ -343,19 +343,24 @@ const MAX_IMAGE = 25 * 1024 * 1024;
 const MAX_VIDEO = 120 * 1024 * 1024;
 const ALLOWED_MEDIA = /^(image\/(jpeg|png|gif|webp|avif|heic|heif)|video\/(mp4|quicktime|webm|x-m4v|mpeg))$/;
 
-/** Download authorised media into R2. Remote URL is re-validated and the content type/size checked. */
+/**
+ * Make authorised media available to the queue. With R2 the file is downloaded and stored; without it (zero-cost mode)
+ * the media is linked: no bytes are copied, the row points at the original public URL. Both keep the permission check.
+ */
 export async function importDiscoveredMedia(
   env: Env,
   workspaceId: string,
   userId: string,
   row: DiscoveredRow,
   requestUrl: string,
-): Promise<{ mediaId: string; url: string }> {
+): Promise<{ mediaId: string; url: string; mode: "copy" | "link" }> {
   if (row.imported_media_id) {
-    const existing = await env.DB.prepare("SELECT id FROM media WHERE id = ? AND workspace_id = ?").bind(row.imported_media_id, workspaceId).first<{ id: string }>();
+    const existing = await env.DB.prepare("SELECT id, source_url FROM media WHERE id = ? AND workspace_id = ?")
+      .bind(row.imported_media_id, workspaceId)
+      .first<{ id: string; source_url: string | null }>();
     if (existing) {
       const media = await mediaRef(env, workspaceId, row.imported_media_id, requestUrl);
-      if (media) return { mediaId: existing.id, url: media.url };
+      if (media) return { mediaId: existing.id, url: media.url, mode: existing.source_url ? "link" : "copy" };
     }
   }
   if (row.permission !== "owned" && row.permission !== "permitted") {
@@ -363,6 +368,19 @@ export async function importDiscoveredMedia(
   }
   if (!row.media_url) throw new Error("This item has no media URL to import (metadata only).");
   if (!isSafePublicUrl(row.media_url)) throw new Error("Media URL is not a public http(s) address");
+  // Zero-cost mode (no R2 bucket): link the public file instead of downloading it. Nothing is uploaded.
+  if (!env.MEDIA) {
+    const linked = await insertLinkedMedia(env, {
+      workspaceId,
+      userId,
+      url: row.media_url,
+      filename: row.media_url.split("?")[0].split("/").pop() || null,
+      alt: row.description.slice(0, 300) || null,
+      source: "autopilot",
+    });
+    await env.DB.prepare("UPDATE discovered_posts SET imported_media_id = ? WHERE id = ? AND workspace_id = ?").bind(linked.id, row.id, workspaceId).run();
+    return { mediaId: linked.id, url: linked.url, mode: "link" };
+  }
   const res = await fetch(row.media_url, { redirect: "follow", headers: { "user-agent": "TJ-Celebrity-Autopilot/1.0" } });
   if (!res.ok) throw new Error(`Media download failed (${res.status})`);
   const mime = (res.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
@@ -387,13 +405,13 @@ export async function importDiscoveredMedia(
     env.DB.prepare("UPDATE discovered_posts SET imported_media_id = ? WHERE id = ? AND workspace_id = ?").bind(id, row.id, workspaceId),
   ]);
   const media = await mediaRef(env, workspaceId, id, requestUrl);
-  return { mediaId: id, url: media?.url ?? "" };
+  return { mediaId: id, url: media?.url ?? "", mode: "copy" };
 }
 
 export async function mediaRef(env: Env, workspaceId: string, mediaId: string, requestUrl?: string) {
-  const row = await env.DB.prepare("SELECT id, r2_key, filename, status, kind FROM media WHERE id = ? AND workspace_id = ?")
+  const row = await env.DB.prepare("SELECT id, r2_key, source_url, filename, status, kind FROM media WHERE id = ? AND workspace_id = ?")
     .bind(mediaId, workspaceId)
-    .first<{ id: string; r2_key: string; filename: string; status: string; kind: string }>();
+    .first<{ id: string; r2_key: string; source_url: string | null; filename: string; status: string; kind: string }>();
   if (!row) return null;
   const base = await baseUrl(env, requestUrl);
   const url = await publicMediaUrl(env, base, row);

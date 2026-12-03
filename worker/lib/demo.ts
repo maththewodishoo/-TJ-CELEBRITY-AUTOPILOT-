@@ -149,6 +149,9 @@ function identityStatements(db: D1Database, t: number): D1PreparedStatement[] {
 
 /** Copy the demo images from the static assets into R2 (once per ASSETS_VERSION). Failures are logged, not fatal. */
 async function copyAssets(env: Env): Promise<void> {
+  // Zero-cost mode: no R2 bucket, so the demo cannot copy its sample images (the demo is off by default).
+  const media = env.MEDIA;
+  if (!media) return;
   if (!env.ASSETS || (await getSetting(env.DB, "demo_assets")) === ASSETS_VERSION) return;
   const results = await Promise.allSettled(
     Object.values(DEMO_MEDIA).map(async (m) => {
@@ -156,7 +159,7 @@ async function copyAssets(env: Env): Promise<void> {
       const res = await env.ASSETS.fetch(new Request(`http://localhost/demo/${m.file}`));
       // A missing file falls back to the SPA's index.html: check the type.
       if (!res.ok || !(res.headers.get("content-type") ?? "").startsWith("image/")) throw new Error(`demo asset ${m.file}: ${res.status}`);
-      await env.MEDIA.put(`demo/${m.file}`, await res.arrayBuffer(), { httpMetadata: { contentType: "image/jpeg" } });
+      await media.put(`demo/${m.file}`, await res.arrayBuffer(), { httpMetadata: { contentType: "image/jpeg" } });
     }),
   );
   const failed = results.filter((r): r is PromiseRejectedResult => r.status === "rejected");

@@ -124,13 +124,14 @@ export async function copyAvatar(
 
 /** Delete the account's stored avatars, except `keep` (one R2 list per account). Never throws. */
 export async function deleteAvatars(env: Env, accountIds: string[], keep?: string | null): Promise<void> {
-  if (!env.MEDIA) return;
+  const media = env.MEDIA;
+  if (!media) return;
   await Promise.all(
     accountIds.map(async (id) => {
       try {
-        const { objects } = await env.MEDIA.list({ prefix: `${PREFIX}${id}-`, limit: 100 });
+        const { objects } = await media.list({ prefix: `${PREFIX}${id}-`, limit: 100 });
         const keys = objects.map((o) => o.key).filter((k) => ownName(k.slice(PREFIX.length), id) && k !== (keep ? avatarKey(keep) : null));
-        if (keys.length) await env.MEDIA.delete(keys);
+        if (keys.length) await media.delete(keys);
       } catch (err) {
         console.warn(`avatar cleanup for ${id} failed`, err);
       }

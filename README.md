@@ -133,9 +133,13 @@ default `beta`), so a pull request that verifies a platform updates it there and
 There are two ways to install Postflare; both deploy to your own Cloudflare account (the Workers Free plan is enough).
 
 ### One click (Deploy to Cloudflare button)
-Use the button above. Cloudflare creates the Worker, D1 database, R2 bucket, Workflow and Images binding, and a copy
-of this repository in your GitHub (or GitLab) account, connected to **Workers Builds**: every push to its production
-branch is deployed. The database schema is applied automatically on the first request. To update later, see
+Use the button above. Cloudflare creates the Worker, D1 database and Workflow, and a copy of this repository in your
+GitHub (or GitLab) account, connected to **Workers Builds**: every push to its production branch is deployed.
+
+The committed config binds **no R2 bucket and no Cloudflare Images**, so deployment never requires a paid subscription
+or a card: the media library links public HTTPS URLs and uploads are disabled (see
+[docs/AUTOPILOT.md](docs/AUTOPILOT.md#zero-cost-mode-no-r2)). Uncomment the two bindings at the bottom of
+`wrangler.jsonc` to enable uploads later. The database schema is applied automatically on the first request. To update later, see
 [Updating](#updating).
 
 ### From your machine
@@ -189,9 +193,10 @@ How it works: the Vite build resolves the config and writes it to `dist/postflar
 deploys that file (through `.wrangler/deploy/config.json`). Check what will be deployed with
 `npm run build && npx wrangler deploy --dry-run`. `npm run cf-typegen` always reads the generic `wrangler.jsonc`.
 
-**Runs on the Workers Free plan.** Media is piped from R2 to the platforms without passing through JavaScript
-(measured: ~3ms CPU to stream 100MB), every provider call stays under 40 outgoing requests, and long uploads resume
-across Workflow steps. Request handlers and cron runs stay well under the Free plan's 50 D1 queries per invocation
+**Runs on the Workers Free plan.** With an R2 bucket bound, media is piped from R2 to the platforms without passing
+through JavaScript (measured: ~3ms CPU to stream 100MB); without one (the default, zero-cost mode) linked media is
+fetched by the platforms from its own public URL. Every provider call stays under 40 outgoing requests, and long
+uploads resume across Workflow steps. Request handlers and cron runs stay well under the Free plan's 50 D1 queries per invocation
 (writes are batched; tested in `test/workers/publish.test.ts`). Two crons: every 15 minutes (publishing safety nets,
 token refreshes, a couple of account avatar copies, analytics) and daily at 03:00 UTC (cleanups, media retention, update check). Free plan quotas
 (requests, D1, R2, Workflows) are plenty for a personal scheduler; R2 storage (10 GB) is the first one media-heavy use

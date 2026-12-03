@@ -1,4 +1,11 @@
 interface Env {
+  /**
+   * Optional R2 bucket for uploaded media. Without it the deployment runs in zero-cost mode: the media library stores
+   * links to public HTTPS files, uploads/imports answer 503 and nothing needs an R2 subscription.
+   */
+  MEDIA?: R2Bucket;
+  /** Optional Cloudflare Images binding: only used to make thumbnails of uploaded R2 files. */
+  IMAGES?: ImagesBinding;
   /** Optional encryption secret. When unset, a key is generated on first run and kept in D1. */
   SECRET_KEY?: string;
   /** Optional public base URL (e.g. https://social.example.com). Defaults to the request origin. */

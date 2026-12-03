@@ -36,6 +36,8 @@ export function MediaPage() {
   const [dragOver, setDragOver] = useState(false);
   const depth = useRef(0);
   const usage = useFetch("media-usage", api.media.usage, ["media"]);
+  // Zero-cost deployment (no R2 bucket): the library only links public files, so uploads are hidden, not faked.
+  const linksOnly = usage.data?.storage === "external";
 
   const load = async () => {
     try {
@@ -97,18 +99,18 @@ export function MediaPage() {
   return (
     <div
       onDragEnter={(e) => {
-        if (!canWrite || !hasFiles(e)) return;
+        if (!canWrite || linksOnly || !hasFiles(e)) return;
         depth.current++;
         setDragOver(true);
       }}
-      onDragOver={(e) => canWrite && hasFiles(e) && e.preventDefault()}
+      onDragOver={(e) => !linksOnly && canWrite && hasFiles(e) && e.preventDefault()}
       onDragLeave={(e) => {
-        if (!canWrite || !hasFiles(e)) return;
+        if (!canWrite || linksOnly || !hasFiles(e)) return;
         depth.current = Math.max(0, depth.current - 1);
         if (!depth.current) setDragOver(false);
       }}
       onDrop={(e) => {
-        if (!canWrite || !hasFiles(e)) return;
+        if (!canWrite || linksOnly || !hasFiles(e)) return;
         e.preventDefault();
         depth.current = 0;
         setDragOver(false);
@@ -118,31 +120,48 @@ export function MediaPage() {
     >
       <PageHeader
         title="Media"
-        description="Images and videos you can attach to any post. Files are stored in your R2 bucket."
+        description={
+          linksOnly
+            ? "Images and videos you can attach to any post, linked from their public URLs (this deployment has no file storage)."
+            : "Images and videos you can attach to any post. Files are stored in your R2 bucket."
+        }
         actions={
           canWrite && (
           <>
             <Button icon={<Link2 className="size-4" />} onClick={() => setImportOpen(true)}>
-              Import URL
+              {linksOnly ? "Link media URL" : "Import URL"}
             </Button>
-            <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg bg-brand-600 px-3.5 text-sm font-medium text-white shadow-sm hover:bg-brand-700 focus-within:ring-2 focus-within:ring-brand-500 focus-within:ring-offset-2 dark:bg-brand-500 dark:hover:bg-brand-600">
-              <Upload className="size-4" />
-              Upload
-              <input
-                type="file"
-                multiple
-                accept={ACCEPTED_MEDIA}
-                className="sr-only"
-                onChange={(e) => {
-                  if (e.target.files?.length) uploader.addFiles(e.target.files);
-                  e.target.value = "";
-                }}
-              />
-            </label>
+            {!linksOnly && (
+              <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg bg-brand-600 px-3.5 text-sm font-medium text-white shadow-sm hover:bg-brand-700 focus-within:ring-2 focus-within:ring-brand-500 focus-within:ring-offset-2 dark:bg-brand-500 dark:hover:bg-brand-600">
+                <Upload className="size-4" />
+                Upload
+                <input
+                  type="file"
+                  multiple
+                  accept={ACCEPTED_MEDIA}
+                  className="sr-only"
+                  onChange={(e) => {
+                    if (e.target.files?.length) uploader.addFiles(e.target.files);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+            )}
           </>
           )
         }
       />
+
+      {linksOnly && (
+        <Card className="mb-4 px-4 py-3.5">
+          <p className="text-sm font-medium">Zero-cost mode: media is linked, not uploaded</p>
+          <p className="mt-1 text-sm text-zinc-500">
+            This deployment has no R2 bucket, so file uploads are disabled and nothing is stored here. Paste a public HTTPS
+            link to an image or video (JPEG, PNG, GIF, WebP, AVIF, MP4, MOV or WebM): the file stays on the site that hosts
+            it, appears in this library, and Buffer publishes that URL. The host must keep the file publicly reachable.
+          </p>
+        </Card>
+      )}
 
       {usage.data && (
         <Card className="mb-4 px-4 py-3.5">
@@ -160,7 +179,7 @@ export function MediaPage() {
             { value: "video", label: "Videos", count: items?.filter((m) => m.kind === "video").length },
           ]}
         />
-        {canWrite && <p className="hidden text-xs text-zinc-400 sm:block">Drop files anywhere on this page to upload. Files over 90 MB upload in parts.</p>}
+        {canWrite && !linksOnly && <p className="hidden text-xs text-zinc-400 sm:block">Drop files anywhere on this page to upload. Files over 90 MB upload in parts.</p>}
       </div>
 
       {uploader.pending.length > 0 && (
@@ -192,7 +211,13 @@ export function MediaPage() {
           <EmptyState
             icon={<ImagePlus />}
             title={items.length ? "Nothing in this filter" : "Your media library is empty"}
-            description={canWrite ? "Upload images and videos, or drop them here. They can be reused across posts." : "Images and videos uploaded to this workspace appear here."}
+            description={
+              canWrite
+                ? linksOnly
+                  ? "Link a public image or video URL; it can be reused across posts."
+                  : "Upload images and videos, or drop them here. They can be reused across posts."
+                : "Images and videos added to this workspace appear here."
+            }
           />
         </Card>
       ) : (
@@ -208,11 +233,12 @@ export function MediaPage() {
                     {m.filename}
                   </p>
                   <p className="text-[11px] text-zinc-500">
-                    {formatBytes(m.size)}
+                    {m.external ? "Linked" : formatBytes(m.size)}
                     {m.width && m.height ? ` · ${m.width}×${m.height}` : ""}
                   </p>
                 </div>
                 {m.alt && <span className="absolute left-2 top-2 rounded bg-white/90 px-1 text-[9px] font-bold text-zinc-900">ALT</span>}
+                {m.external && <span className="absolute right-2 top-2 rounded bg-white/90 px-1 text-[9px] font-bold text-zinc-900 group-hover:opacity-0">LINK</span>}
                 <div className="absolute right-2 top-2 flex gap-1 opacity-0 transition focus-within:opacity-100 group-hover:opacity-100">
                   {canWrite && (
                     <TileAction label="Alt text" onClick={() => setAltFor(m)}>
@@ -267,6 +293,7 @@ export function MediaPage() {
       />
       <ImportDialog
         open={importOpen}
+        linksOnly={linksOnly}
         onClose={() => setImportOpen(false)}
         onImported={(m) => {
           rememberMedia(m);
@@ -319,7 +346,7 @@ function MediaDetail({
             <dl className="space-y-2">
               {[
                 ["Type", m.mime],
-                ["Size", formatBytes(m.size)],
+                ["Size", m.external ? "Not stored here (linked file)" : formatBytes(m.size)],
                 ["Dimensions", m.width && m.height ? `${m.width} × ${m.height}` : "—"],
                 ...(m.kind === "video" ? [["Duration", m.duration ? formatDuration(m.duration) : "—"]] : []),
                 ["Uploaded", formatDateTime(m.createdAt, tz, { year: "numeric" })],
@@ -369,7 +396,7 @@ function MediaDetail({
   );
 }
 
-function ImportDialog({ open, onClose, onImported }: { open: boolean; onClose: () => void; onImported: (m: MediaDTO) => void }) {
+function ImportDialog({ open, linksOnly, onClose, onImported }: { open: boolean; linksOnly: boolean; onClose: () => void; onImported: (m: MediaDTO) => void }) {
   const [url, setUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -385,10 +412,10 @@ function ImportDialog({ open, onClose, onImported }: { open: boolean; onClose: (
     setBusy(true);
     setError(null);
     try {
-      const m = await api.media.fromUrl(url.trim());
+      const m = linksOnly ? await api.media.link(url.trim()) : await api.media.fromUrl(url.trim());
       onImported(m);
       invalidate("media");
-      toast.success("File imported", m.filename);
+      toast.success(linksOnly ? "Media linked" : "File imported", m.filename);
       onClose();
     } catch (err) {
       if (!isPlanLimit(err)) setError((err as Error).message); // plan limits: PlanLimitDialog
@@ -397,17 +424,34 @@ function ImportDialog({ open, onClose, onImported }: { open: boolean; onClose: (
     }
   }
   return (
-    <Dialog open={open} onClose={onClose} title="Import from URL" description="Postflare downloads the file into your library.">
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={linksOnly ? "Link media URL" : "Import from URL"}
+      description={
+        linksOnly
+          ? "The file is not downloaded or stored here: the library keeps its public URL, and Buffer publishes that link."
+          : "Postflare downloads the file into your library."
+      }
+    >
       <form onSubmit={submit}>
         <div className="p-5">
-          <Field label="File URL" error={error} help="A direct link to a JPEG, PNG, GIF, WebP, MP4, MOV or WebM file.">
+          <Field
+            label="File URL"
+            error={error}
+            help={
+              linksOnly
+                ? "A public HTTPS link to a JPEG, PNG, GIF, WebP, AVIF, MP4, MOV or WebM file. It must stay publicly reachable."
+                : "A direct link to a JPEG, PNG, GIF, WebP, MP4, MOV or WebM file."
+            }
+          >
             {(id) => <Input id={id} type="url" required data-autofocus value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://example.com/photo.jpg" invalid={!!error} />}
           </Field>
         </div>
         <div className="flex justify-end gap-2 border-t border-zinc-200 bg-zinc-50/60 px-5 py-3 dark:border-zinc-800 dark:bg-zinc-900">
           <Button onClick={onClose}>Cancel</Button>
           <Button type="submit" variant="primary" loading={busy} disabled={!url.trim()}>
-            Import
+            {linksOnly ? "Link" : "Import"}
           </Button>
         </div>
       </form>
